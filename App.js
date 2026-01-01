@@ -1,69 +1,55 @@
 // App.js
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { Ionicons } from "@expo/vector-icons";
+import { onAuthStateChanged } from "firebase/auth";
 
-// === ÉCRANS ===
-import SignupScreen from "./screens/SignupScreen";
+import { auth } from "./firebaseConfig";
+
+import DrawerNavigator from "./navigation/DrawerNavigator";
 import LoginScreen from "./screens/LoginScreen";
-import HomeScreen from "./screens/HomeScreen";
-import ProfileScreen from "./screens/ProfileScreen";
-import FavorScreen from "./screens/FavorScreen";
+import SignupScreen from "./screens/SignupScreen";
+
 import EventDetailScreen from "./screens/EventDetailScreen";
-import MyReservationsScreen from "./screens/MyReservationsScreen";
+import HotelDetailScreen from "./screens/HotelDetailScreen";
+import RestaurantDetailScreen from "./screens/RestaurantDetailScreen";
 
-// === NAVIGATEURS ===
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
 
-// === ONGLET PRINCIPAL ===
-function MainTabs() {
-  return (
-    <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: "#007bff",
-        tabBarInactiveTintColor: "#666",
-        tabBarStyle: { paddingBottom: 5, height: 60 },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
-        tabBarIcon: ({ color, size }) => {
-          let iconName = "help-circle";
-          if (route.name === "Home") iconName = "home";
-          else if (route.name === "Reservations") iconName = "ticket";
-          else if (route.name === "Favor") iconName = "star";
-          else if (route.name === "Profile") iconName = "person";
-          return <Ionicons name={iconName} size={size} color={color} />;
-        },
-      })}
-    >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Accueil" }} />
-      <Tab.Screen name="Reservations" component={MyReservationsScreen} options={{ title: "Réservations" }} />
-      <Tab.Screen name="Favor" component={FavorScreen} options={{ title: "Favoris" }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Profil" }} />
-    </Tab.Navigator>
-  );
-}
-
-// === APPLICATION ===
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [booting, setBooting] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u || null);
+      setBooting(false);
+    });
+    return unsub;
+  }, []);
+
+  if (booting) return null;
+
   return (
     <NavigationContainer>
-      <Stack.Navigator initialRouteName="Signup" screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Signup" component={SignupScreen} />
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="MainTabs" component={MainTabs} />
+      <Stack.Navigator
+        key={user ? "user" : "guest"}
+        initialRouteName={user ? "Drawer" : "Login"}
+      >
         <Stack.Screen
-          name="EventDetail"
-          component={EventDetailScreen}
-          options={{
-            headerShown: true,
-            title: "Détail de l'événement",
-            headerTintColor: "#007bff",
-            headerTitleStyle: { fontWeight: "bold", fontSize: 18 },
-          }}
+          name="Drawer"
+          component={DrawerNavigator}
+          options={{ headerShown: false }}
         />
+
+        {/* Détails (globaux) */}
+        <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: "Détails événement" }} />
+        <Stack.Screen name="HotelDetail" component={HotelDetailScreen} options={{ title: "Détails hôtel" }} />
+        <Stack.Screen name="RestaurantDetail" component={RestaurantDetailScreen} options={{ title: "Détails restaurant" }} />
+
+        {/* Auth */}
+        <Stack.Screen name="Login" component={LoginScreen} options={{ title: "Connexion" }} />
+        <Stack.Screen name="Signup" component={SignupScreen} options={{ title: "Créer un compte" }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -1,5 +1,5 @@
 // screens/ProfileScreen.js
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -10,64 +10,79 @@ import {
   ActivityIndicator,
   ScrollView,
 } from "react-native";
-import { auth, db } from "../firebaseConfig";
-import { signOut, deleteUser } from "firebase/auth";
-import { doc, getDoc, deleteDoc } from "firebase/firestore";
 import { useNavigation } from "@react-navigation/native";
+import { signOut, deleteUser } from "firebase/auth";
+import {
+  doc,
+  getDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  writeBatch,
+} from "firebase/firestore";
+
+import { auth, db } from "../firebaseConfig";
 
 export default function ProfileScreen() {
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
+
   const navigation = useNavigation();
-  const user = auth.currentUser;
 
   useEffect(() => {
-    if (user) fetchUserData();
-    else setLoading(false);
-  }, [user]);
+    const user = auth.currentUser;
 
-  const fetchUserData = async () => {
-    try {
-      const userRef = doc(db, "users", user.uid);
-      const docSnap = await getDoc(userRef);
-      if (docSnap.exists()) {
-        setUserData(docSnap.data());
-      } else {
-        setUserData({
-          displayName: user.displayName || "Utilisateur",
-          email: user.email,
-          photoURL: user.photoURL || null,
-        });
-      }
-    } catch (e) {
-      console.error("Erreur profil :", e);
-    } finally {
+    if (!user) {
       setLoading(false);
+      return;
     }
-  };
+
+    const fetchUserData = async () => {
+      try {
+        const userRef = doc(db, "users", user.uid);
+        const snap = await getDoc(userRef);
+
+        if (snap.exists()) {
+          setUserData(snap.data());
+        } else {
+          setUserData({
+            displayName: user.displayName || "Utilisateur",
+            email: user.email,
+            photoURL: user.photoURL || null,
+          });
+        }
+      } catch (e) {
+        console.error("Erreur profil :", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, []);
 
   const handleLogout = async () => {
-    Alert.alert(
-      "Déconnexion",
-      "Voulez-vous vraiment vous déconnecter ?",
-      [
-        { text: "Annuler", style: "cancel" },
-        {
-          text: "Oui",
-          onPress: async () => {
-            try {
-              await signOut(auth);
-              navigation.replace("Login");
-            } catch (e) {
-              Alert.alert("Erreur", "Déconnexion échouée.");
-            }
-          },
+    Alert.alert("Déconnexion", "Voulez-vous vraiment vous déconnecter ?", [
+      { text: "Annuler", style: "cancel" },
+      {
+        text: "Oui",
+        onPress: async () => {
+          try {
+            await signOut(auth);
+          } catch (e) {
+            Alert.alert("Erreur", "Déconnexion échouée.");
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const handleDeleteAccount = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+
     Alert.alert(
       "Supprimer le compte",
       "Cette action est irréversible ! Toutes vos données seront perdues.",
@@ -78,30 +93,36 @@ export default function ProfileScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              // Supprimer les données Firestore
-              const userRef = doc(db, "users", user.uid);
-              await deleteDoc(userRef);
+              // 1) Supprimer le doc profil
+              await deleteDoc(doc(db, "users", user.uid));
 
-              // Supprimer les réservations
-              const reservationsRef = collection(db, "reservations");
-              const q = query(reservationsRef, where("userId", "==", user.uid));
-              const snap = await getDocs(q);
-              const batch = writeBatch(db);
-              snap.docs.forEach(d => batch.delete(d.ref));
-              await batch.commit();
+              // 2) Supprimer réservations de l'utilisateur
+              const resQ = query(
+                collection(db, "reservations"),
+                where("userId", "==", user.uid)
+              );
+              const resSnap = await getDocs(resQ);
+              const batch1 = writeBatch(db);
+              resSnap.docs.forEach((d) => batch1.delete(d.ref));
+              await batch1.commit();
 
-              // Supprimer les favoris
-              const favoritesRef = collection(db, "favorites");
-              const q2 = query(favoritesRef, where("userId", "==", user.uid));
-              const snap2 = await getDocs(q2);
+              // 3) Supprimer favoris de l'utilisateur
+              const favQ = query(
+                collection(db, "favorites"),
+                where("userId", "==", user.uid)
+              );
+              const favSnap = await getDocs(favQ);
               const batch2 = writeBatch(db);
-              snap2.docs.forEach(d => batch2.delete(d.ref));
+              favSnap.docs.forEach((d) => batch2.delete(d.ref));
               await batch2.commit();
 
-              // Supprimer l'utilisateur Firebase Auth
+              // 4) Supprimer Firebase Auth user
               await deleteUser(user);
-              navigation.replace("Signup");
+
+              // (Optionnel) aller sur Signup
+              navigation.navigate("Signup");
             } catch (e) {
+              // Souvent: "requires-recent-login"
               Alert.alert("Erreur", "Suppression échouée. Réessayez.");
             }
           },
@@ -110,13 +131,7 @@ export default function ProfileScreen() {
     );
   };
 
-  // === BOUTON ADMIN CACHÉ (seul ton UID le voit) ===
-  const ADMIN_UID = "iZRZFThllCVdyiT5C1R9WTvAvfE2"; // ← REMPLACE PAR TON UID
-  const isAdmin = user?.uid === ADMIN_UID;
-
-  const goToAdmin = () => {
-    navigation.navigate("AdminPanel"); // ← Écran à créer
-  };
+  const user = auth.currentUser;
 
   if (loading) {
     return (
@@ -130,7 +145,10 @@ export default function ProfileScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.loginText}>Connectez-vous pour voir votre profil.</Text>
-        <TouchableOpacity style={styles.loginButton} onPress={() => navigation.navigate("Login")}>
+        <TouchableOpacity
+          style={styles.loginButton}
+          onPress={() => navigation.navigate("Login")}
+        >
           <Text style={styles.loginButtonText}>Se connecter</Text>
         </TouchableOpacity>
       </View>
@@ -141,26 +159,15 @@ export default function ProfileScreen() {
     <ScrollView style={styles.container}>
       <View style={styles.header}>
         <Image
-          source={{
-            uri: userData?.photoURL || "https://picsum.photos/200?random=1",
-          }}
+          source={{ uri: userData?.photoURL || "https://picsum.photos/200?random=1" }}
           style={styles.avatar}
         />
         <Text style={styles.name}>{userData?.displayName || "Utilisateur"}</Text>
         <Text style={styles.email}>{user.email}</Text>
-
-        {/* === UID POUR ADMIN (temporaire) === */}
         <Text style={styles.uid}>UID: {user.uid}</Text>
       </View>
 
       <View style={styles.actions}>
-        {/* === BOUTON ADMIN (caché) === */}
-        {isAdmin && (
-          <TouchableOpacity style={styles.adminButton} onPress={goToAdmin}>
-            <Text style={styles.adminText}>Admin Panel</Text>
-          </TouchableOpacity>
-        )}
-
         <TouchableOpacity style={styles.button} onPress={handleLogout}>
           <Text style={styles.buttonText}>Se déconnecter</Text>
         </TouchableOpacity>
@@ -203,14 +210,6 @@ const styles = StyleSheet.create({
     marginVertical: 10,
   },
   deleteText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
-  adminButton: {
-    backgroundColor: "#28a745",
-    padding: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    marginVertical: 10,
-  },
-  adminText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
   loginText: { fontSize: 18, color: "#666", textAlign: "center", marginBottom: 20 },
   loginButton: { backgroundColor: "#007bff", padding: 14, borderRadius: 12, minWidth: 200 },
   loginButtonText: { color: "#fff", fontWeight: "bold", textAlign: "center" },

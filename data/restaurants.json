@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Le Gourmet d’Alger",
+    "city": "Alger",
+    "address": "Hydra, Alger",
+    "description": "Cuisine méditerranéenne et grillades, ambiance calme.",
+    "image": "https://picsum.photos/400/200?random=201",
+    "cuisine": "mediterranean",
+    "priceRange": "mid",
+    "phone": "+213000000101",
+    "website": "https://example.com/gourmet-alger",
+    "category": "restaurant"
+  },
+  {
+    "name": "Chaâbi & Saveurs",
+    "city": "Alger",
+    "address": "Alger Centre",
+    "description": "Plats traditionnels algériens, service rapide.",
+    "image": "https://picsum.photos/400/200?random=202",
+    "cuisine": "algerian",
+    "priceRange": "budget",
+    "phone": "+213000000102",
+    "website": "https://example.com/chaabi-saveurs",
+    "category": "traditional"
+  },
+  {
+    "name": "Sidi Fredj Sea Food",
+    "city": "Alger",
+    "address": "Sidi Fredj",
+    "description": "Poissons et fruits de mer, vue mer.",
+    "image": "https://picsum.photos/400/200?random=203",
+    "cuisine": "seafood",
+    "priceRange": "mid",
+    "phone": "+213000000103",
+    "website": "https://example.com/sidi-fredj-seafood",
+    "category": "sea-view"
+  },
+  {
+    "name": "Oran Grill House",
+    "city": "Oran",
+    "address": "Akid Lotfi, Oran",
+    "description": "Grillades, burgers et plats généreux.",
+    "image": "https://picsum.photos/400/200?random=204",
+    "cuisine": "grill",
+    "priceRange": "budget",
+    "phone": "+213000000104",
+    "website": "https://example.com/oran-grill",
+    "category": "grill"
+  },
+  {
+    "name": "Constantine Pasta & Co",
+    "city": "Constantine",
+    "address": "Centre, Constantine",
+    "description": "Pâtes et cuisine italienne simple.",
+    "image": "https://picsum.photos/400/200?random=205",
+    "cuisine": "italian",
+    "priceRange": "mid",
+    "phone": "+213000000105",
+    "website": "https://example.com/pasta-co",
+    "category": "restaurant"
+  },
+  {
+    "name": "Annaba Street Food",
+    "city": "Annaba",
+    "address": "Cours de la Révolution, Annaba",
+    "description": "Sandwiches, pizzas, snacks rapides.",
+    "image": "https://picsum.photos/400/200?random=206",
+    "cuisine": "streetfood",
+    "priceRange": "budget",
+    "phone": "+213000000106",
+    "website": "https://example.com/annaba-street-food",
+    "category": "fast"
+  }
+]

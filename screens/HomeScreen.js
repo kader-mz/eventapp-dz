@@ -1,34 +1,31 @@
-// screens/HomeScreen.js
-import React, { useState, useEffect } from "react";
+// screens/HotelsScreen.js
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   FlatList,
   Image,
   StyleSheet,
-  TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Alert,
 } from "react-native";
-import { collection, getDocs, query, orderBy } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebaseConfig";
-import { useNavigation } from "@react-navigation/native";
 
-export default function HomeScreen() {
-  const [events, setEvents] = useState([]);
+export default function HotelsScreen() {
+  const [hotels, setHotels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const navigation = useNavigation();
 
-  const fetchEvents = async () => {
+  const fetchHotels = async () => {
     try {
-      const q = query(collection(db, "events"), orderBy("date"));
-      const snap = await getDocs(q);
-      const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setEvents(list);
+      const snap = await getDocs(collection(db, "hotels"));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setHotels(list);
     } catch (e) {
-      console.error("Erreur chargement événements :", e);
-      Alert.alert("Erreur", "Impossible de charger les événements.");
+      console.error("Erreur chargement hôtels :", e);
+      Alert.alert("Erreur", "Impossible de charger les hôtels.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -36,34 +33,38 @@ export default function HomeScreen() {
   };
 
   useEffect(() => {
-    fetchEvents();
+    fetchHotels();
   }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchEvents();
+    fetchHotels();
   };
 
-  const renderItem = ({ item }) => {
-    const date = new Date(item.date);
-    const formattedDate = date.toLocaleDateString("fr-DZ", { month: "short", day: "numeric" });
-
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() => navigation.navigate("EventDetail", { eventId: item.id })}
-      >
-        <Image source={{ uri: item.image }} style={styles.img} />
-        <View style={styles.info}>
-          <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-          <Text style={styles.date}>{formattedDate} • {item.location}</Text>
-          <Text style={styles.price}>
-            {item.price > 0 ? `${item.price} DZD` : "Gratuit"}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const renderItem = ({ item }) => (
+    <View style={styles.card}>
+      <Image
+        source={{ uri: item.image || "https://via.placeholder.com/120x120" }}
+        style={styles.img}
+      />
+      <View style={styles.info}>
+        <Text style={styles.title} numberOfLines={1}>
+          {item.name}
+        </Text>
+        <Text style={styles.sub}>
+          {item.city} • {item.stars ? `${item.stars}★` : "—"}
+        </Text>
+        <Text style={styles.sub} numberOfLines={2}>
+          {item.address}
+        </Text>
+        <Text style={styles.price}>
+          {item.pricePerNightMin && item.pricePerNightMax
+            ? `${item.pricePerNightMin} - ${item.pricePerNightMax} DZD / nuit`
+            : "Prix: —"}
+        </Text>
+      </View>
+    </View>
+  );
 
   if (loading) {
     return (
@@ -75,14 +76,13 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>Événements à venir</Text>
+      <Text style={styles.header}>Hôtels</Text>
       <FlatList
-        data={events}
+        data={hotels}
+        keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        keyExtractor={item => item.id}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        ListEmptyComponent={<Text style={styles.empty}>Aucun hôtel.</Text>}
       />
     </View>
   );
@@ -92,6 +92,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f8f9fa" },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   header: { fontSize: 24, fontWeight: "bold", padding: 20, color: "#007bff", textAlign: "center" },
+  empty: { textAlign: "center", marginTop: 40, color: "#666" },
+
   card: {
     flexDirection: "row",
     backgroundColor: "#fff",
@@ -101,9 +103,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     elevation: 3,
   },
-  img: { width: 100, height: 100 },
+  img: { width: 120, height: 120 },
   info: { flex: 1, padding: 12, justifyContent: "center" },
   title: { fontSize: 16, fontWeight: "bold", color: "#333" },
-  date: { fontSize: 13, color: "#666", marginTop: 4 },
-  price: { fontSize: 14, color: "#e91e63", fontWeight: "bold", marginTop: 6 },
+  sub: { fontSize: 13, color: "#666", marginTop: 4 },
+  price: { fontSize: 14, color: "#e91e63", fontWeight: "bold", marginTop: 8 },
 });
