@@ -1,6 +1,13 @@
-// screens/LoginScreen.js
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet } from "react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Alert,
+  StyleSheet,
+  ImageBackground,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebaseConfig";
@@ -11,22 +18,24 @@ export default function LoginScreen({ navigation }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const [focus, setFocus] = useState({ email: false, password: false });
+
   const handleLogin = async () => {
     if (!email || !password) {
       Alert.alert("Erreur", "Veuillez entrer votre email et mot de passe.");
       return;
     }
+
     try {
       setLoading(true);
       await signInWithEmailAndPassword(auth, email.trim(), password);
-      // Pas de navigation ici: App.js bascule automatiquement quand auth change.
+      // pas de navigation ici: Root/App gère via onAuthStateChanged
     } catch (error) {
       let message = "Une erreur est survenue.";
       if (error.code === "auth/invalid-credential") message = "Email ou mot de passe incorrect.";
       else if (error.code === "auth/invalid-email") message = "L'adresse email est invalide.";
       else if (error.code === "auth/network-request-failed") message = "Pas de connexion internet.";
       else message = error.message;
-
       Alert.alert("Erreur", message);
     } finally {
       setLoading(false);
@@ -34,49 +43,107 @@ export default function LoginScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Connexion</Text>
+    <ImageBackground
+      source={require("../assets/auth-bg.jpg")}
+      style={styles.bg}
+      resizeMode="cover"
+    >
+      <View style={styles.overlay} />
 
-      <TextInput
-        style={styles.input}
-        placeholder="Adresse e-mail"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
-      />
+      <View style={styles.content}>
+        <Text style={styles.title}>Connexion</Text>
 
-      <View style={styles.passwordContainer}>
         <TextInput
-          style={styles.passwordInput}
-          placeholder="Mot de passe"
-          secureTextEntry={!showPassword}
-          value={password}
-          onChangeText={setPassword}
+          style={[styles.input, focus.email && styles.inputFocus]}
+          value={email}
+          onChangeText={setEmail}
+          placeholder="Email"
+          placeholderTextColor="rgba(255,255,255,0.9)"
+          autoCapitalize="none"
+          keyboardType="email-address"
+          onFocus={() => setFocus((f) => ({ ...f, email: true }))}
+          onBlur={() => setFocus((f) => ({ ...f, email: false }))}
         />
-        <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeButton}>
-          <Ionicons name={showPassword ? "eye-off" : "eye"} size={22} color="#666" />
+
+        <View style={[styles.passwordContainer, focus.password && styles.inputFocus]}>
+          <TextInput
+            style={styles.passwordInput}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Mot de passe"
+            placeholderTextColor="rgba(255,255,255,0.9)"
+            secureTextEntry={!showPassword}
+            onFocus={() => setFocus((f) => ({ ...f, password: true }))}
+            onBlur={() => setFocus((f) => ({ ...f, password: false }))}
+          />
+          <TouchableOpacity onPress={() => setShowPassword((s) => !s)} style={styles.eyeButton}>
+            <Ionicons name={showPassword ? "eye-off" : "eye"} size={22} color="#fff" />
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
+          <Text style={styles.buttonText}>{loading ? "Connexion..." : "Se connecter"}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={() => navigation.navigate("Signup")}>
+          <Text style={styles.link}>Pas de compte ? S'inscrire</Text>
         </TouchableOpacity>
       </View>
-
-      <TouchableOpacity style={[styles.button, loading && { opacity: 0.7 }]} onPress={handleLogin} disabled={loading}>
-        <Text style={styles.buttonText}>{loading ? "Connexion..." : "Se connecter"}</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity onPress={() => navigation.navigate("Signup")}>
-        <Text style={{ marginTop: 12, color: "#007bff" }}>Pas de compte ? S'inscrire</Text>
-      </TouchableOpacity>
-    </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#f8f9fa", paddingHorizontal: 20 },
-  title: { fontSize: 28, fontWeight: "bold", marginBottom: 40, color: "#007bff" },
-  input: { width: "100%", height: 50, borderColor: "#ccc", borderWidth: 1, borderRadius: 10, paddingHorizontal: 15, marginBottom: 20, backgroundColor: "#fff" },
-  passwordContainer: { flexDirection: "row", alignItems: "center", width: "100%", height: 50, borderColor: "#ccc", borderWidth: 1, borderRadius: 10, marginBottom: 20, backgroundColor: "#fff", paddingHorizontal: 10 },
-  passwordInput: { flex: 1, height: "100%", fontSize: 16 },
-  eyeButton: { paddingHorizontal: 5 },
-  button: { backgroundColor: "#007bff", paddingVertical: 15, width: "100%", borderRadius: 10, alignItems: "center" },
-  buttonText: { color: "#fff", fontWeight: "bold", fontSize: 18 },
+  bg: { flex: 1, justifyContent: "center", padding: 20 },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.30)" },
+
+  content: { width: "100%" },
+
+  title: {
+    fontSize: 34,
+    fontWeight: "900",
+    color: "#fff",
+    textAlign: "center",
+    marginBottom: 22,
+  },
+
+  input: {
+    height: 54,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+    color: "#fff",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.60)",
+    backgroundColor: "rgba(0,0,0,0.35)", // plus visible
+  },
+
+  passwordContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 54,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.60)",
+    backgroundColor: "rgba(0,0,0,0.35)",
+  },
+  passwordInput: { flex: 1, height: "100%", fontSize: 16, color: "#fff" },
+  eyeButton: { paddingHorizontal: 6 },
+
+  inputFocus: {
+    borderColor: "#60a5fa",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+
+  button: {
+    backgroundColor: "rgba(37, 99, 235, 0.95)",
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: "center",
+  },
+  buttonText: { color: "#fff", fontWeight: "900", fontSize: 16 },
+
+  link: { marginTop: 16, color: "#fff", textAlign: "center", fontWeight: "800" },
 });

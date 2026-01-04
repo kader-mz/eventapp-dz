@@ -1,20 +1,26 @@
 // screens/ProfileScreen.js
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  Image,
+  TextInput,
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Image,
   ScrollView,
+  ImageBackground,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import { signOut, deleteUser } from "firebase/auth";
+
+import * as ImagePicker from "expo-image-picker";
+
+import { auth, db } from "../firebaseConfig";
+import { signOut, deleteUser, updateProfile } from "firebase/auth";
 import {
   doc,
   getDoc,
+  setDoc,
   deleteDoc,
   collection,
   query,
@@ -23,48 +29,142 @@ import {
   writeBatch,
 } from "firebase/firestore";
 
-import { auth, db } from "../firebaseConfig";
+const CLOUD_NAME = "dkacir131";
+const UPLOAD_PRESET = "img-img";
 
 export default function ProfileScreen() {
-  const [userData, setUserData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const user = auth.currentUser;
 
-  const navigation = useNavigation();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const [form, setForm] = useState({ name: "", email: "", phone: "", photoURL: "" });
+
+  const userRef = useMemo(() => {
+    if (!user) return null;
+    return doc(db, "users", user.uid);
+  }, [user?.uid]);
 
   useEffect(() => {
-    const user = auth.currentUser;
+    const run = async () => {
+      if (!user || !userRef) {
+        setLoading(false);
+        return;
+      }
 
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-
-    const fetchUserData = async () => {
       try {
-        const userRef = doc(db, "users", user.uid);
         const snap = await getDoc(userRef);
+        const dbData = snap.exists() ? snap.data() : {};
 
-        if (snap.exists()) {
-          setUserData(snap.data());
-        } else {
-          setUserData({
-            displayName: user.displayName || "Utilisateur",
-            email: user.email,
-            photoURL: user.photoURL || null,
-          });
+        const name = dbData?.name || user.displayName || "";
+        const email = dbData?.email || user.email || "";
+        const phone = dbData?.phone || "";
+        const photoURL = dbData?.photoURL || user.photoURL || "";
+
+        setForm({ name, email, phone, photoURL });
+
+        if (!snap.exists()) {
+          await setDoc(
+            userRef,
+            { uid: user.uid, name, email, phone, photoURL, createdAt: new Date().toISOString() },
+            { merge: true }
+          );
         }
       } catch (e) {
-        console.error("Erreur profil :", e);
+        console.error(e);
+        Alert.alert("Erreur", "Impossible de charger le profil.");
       } finally {
         setLoading(false);
       }
     };
 
-    fetchUserData();
-  }, []);
+    run();
+  }, [user?.uid]);
 
-  const handleLogout = async () => {
-    Alert.alert("Déconnexion", "Voulez-vous vraiment vous déconnecter ?", [
+  const uploadToCloudinary = async (uri) => {
+    const url = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
+
+    const data = new FormData();
+    data.append("upload_preset", UPLOAD_PRESET);
+    data.append("file", { uri, type: "image/jpeg", name: "profile.jpg" });
+
+    const res = await fetch(url, { method: "POST", body: data });
+    const json = await res.json();
+
+    if (!res.ok) throw new Error(json?.error?.message || "Upload Cloudinary échoué");
+    return json.secure_url;
+  };
+
+  const pickAndUploadPhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permission", "Autorisez l’accès aux photos.");
+        return;
+      }
+
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images, // WARNING OK, mais compatible
+        quality: 0.85,
+        allowsEditing: true,
+        aspect: [1, 1],
+      });
+
+      if (res.canceled || !res.assets?.[0]?.uri) return;
+
+      setUploading(true);
+      const secureUrl = await uploadToCloudinary(res.assets[0].uri);
+
+      setForm((f) => ({ ...f, photoURL: secureUrl }));
+      Alert.alert("OK", "Photo uploadée.");
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Erreur", String(e.message || e));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const saveProfile = async () => {
+    if (!user || !userRef) return;
+
+    if (!form.name.trim()) {
+      Alert.alert("Erreur", "Le nom est obligatoire.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await setDoc(
+        userRef,
+        {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          photoURL: form.photoURL || "",
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      await updateProfile(user, {
+        displayName: form.name.trim(),
+        photoURL: form.photoURL || null,
+      });
+
+      Alert.alert("OK", "Profil enregistré.");
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Erreur", "Enregistrement impossible.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const logout = () => {
+    Alert.alert("Déconnexion", "Se déconnecter ?", [
       { text: "Annuler", style: "cancel" },
       {
         text: "Oui",
@@ -79,51 +179,41 @@ export default function ProfileScreen() {
     ]);
   };
 
-  const handleDeleteAccount = async () => {
-    const user = auth.currentUser;
+  const deleteAccountAll = () => {
     if (!user) return;
 
     Alert.alert(
       "Supprimer le compte",
-      "Cette action est irréversible ! Toutes vos données seront perdues.",
+      "Cette action est irréversible. Supprimer profil + réservations + favoris + compte ?",
       [
         { text: "Annuler", style: "cancel" },
         {
           text: "Supprimer",
           style: "destructive",
           onPress: async () => {
+            setDeleting(true);
             try {
-              // 1) Supprimer le doc profil
-              await deleteDoc(doc(db, "users", user.uid));
+              const resQ = query(collection(db, "reservations"), where("userId", "==", user.uid));
+              const favQ = query(collection(db, "favorites"), where("userId", "==", user.uid));
+              const [resSnap, favSnap] = await Promise.all([getDocs(resQ), getDocs(favQ)]);
 
-              // 2) Supprimer réservations de l'utilisateur
-              const resQ = query(
-                collection(db, "reservations"),
-                where("userId", "==", user.uid)
-              );
-              const resSnap = await getDocs(resQ);
-              const batch1 = writeBatch(db);
-              resSnap.docs.forEach((d) => batch1.delete(d.ref));
-              await batch1.commit();
+              const batch = writeBatch(db);
+              resSnap.docs.forEach((d) => batch.delete(d.ref));
+              favSnap.docs.forEach((d) => batch.delete(d.ref));
+              await batch.commit();
 
-              // 3) Supprimer favoris de l'utilisateur
-              const favQ = query(
-                collection(db, "favorites"),
-                where("userId", "==", user.uid)
-              );
-              const favSnap = await getDocs(favQ);
-              const batch2 = writeBatch(db);
-              favSnap.docs.forEach((d) => batch2.delete(d.ref));
-              await batch2.commit();
-
-              // 4) Supprimer Firebase Auth user
+              if (userRef) await deleteDoc(userRef);
               await deleteUser(user);
 
-              // (Optionnel) aller sur Signup
-              navigation.navigate("Signup");
+              Alert.alert("OK", "Compte supprimé.");
             } catch (e) {
-              // Souvent: "requires-recent-login"
-              Alert.alert("Erreur", "Suppression échouée. Réessayez.");
+              console.error(e);
+              Alert.alert(
+                "Erreur",
+                "Suppression échouée. Reconnectez-vous puis réessayez (requires-recent-login)."
+              );
+            } finally {
+              setDeleting(false);
             }
           },
         },
@@ -131,89 +221,160 @@ export default function ProfileScreen() {
     );
   };
 
-  const user = auth.currentUser;
+  const Background = ({ children }) => (
+    <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
+      <View style={styles.overlay} />
+      {children}
+    </ImageBackground>
+  );
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <Background>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#fff" />
+        </View>
+      </Background>
     );
   }
 
   if (!user) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.loginText}>Connectez-vous pour voir votre profil.</Text>
-        <TouchableOpacity
-          style={styles.loginButton}
-          onPress={() => navigation.navigate("Login")}
-        >
-          <Text style={styles.loginButtonText}>Se connecter</Text>
-        </TouchableOpacity>
-      </View>
+      <Background>
+        <View style={styles.center}>
+          <Text style={styles.title}>Vous êtes déconnecté.</Text>
+          <Text style={styles.sub}>Retour à Connexion automatique.</Text>
+        </View>
+      </Background>
     );
   }
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <Image
-          source={{ uri: userData?.photoURL || "https://picsum.photos/200?random=1" }}
-          style={styles.avatar}
-        />
-        <Text style={styles.name}>{userData?.displayName || "Utilisateur"}</Text>
-        <Text style={styles.email}>{user.email}</Text>
-        <Text style={styles.uid}>UID: {user.uid}</Text>
-      </View>
+    <Background>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.container}>
+        <Text style={styles.header}>Profil</Text>
 
-      <View style={styles.actions}>
-        <TouchableOpacity style={styles.button} onPress={handleLogout}>
-          <Text style={styles.buttonText}>Se déconnecter</Text>
-        </TouchableOpacity>
+        <View style={styles.card}>
+          <View style={styles.photoBox}>
+            <Image
+              source={{ uri: form.photoURL || "https://picsum.photos/200?random=10" }}
+              style={styles.avatar}
+            />
+            <TouchableOpacity
+              style={[styles.photoBtn, uploading && styles.disabled]}
+              onPress={pickAndUploadPhoto}
+              disabled={uploading}
+            >
+              <Text style={styles.photoBtnText}>{uploading ? "Upload..." : "Changer photo"}</Text>
+            </TouchableOpacity>
+          </View>
 
-        <TouchableOpacity style={styles.deleteButton} onPress={handleDeleteAccount}>
-          <Text style={styles.deleteText}>Supprimer mon compte</Text>
-        </TouchableOpacity>
-      </View>
+          <Text style={styles.label}>Nom</Text>
+          <TextInput
+            style={styles.input}
+            value={form.name}
+            onChangeText={(t) => setForm((f) => ({ ...f, name: t }))}
+            placeholder="Votre nom"
+            placeholderTextColor="rgba(255,255,255,0.65)"
+          />
 
-      <View style={styles.footer}>
-        <Text style={styles.version}>Event App v1.0</Text>
-        <Text style={styles.copyright}>© 2025 Alger, DZ</Text>
-      </View>
-    </ScrollView>
+          <Text style={styles.label}>Email</Text>
+          <TextInput style={[styles.input, { opacity: 0.85 }]} value={form.email} editable={false} />
+
+          <Text style={styles.label}>Téléphone</Text>
+          <TextInput
+            style={styles.input}
+            value={form.phone}
+            onChangeText={(t) => setForm((f) => ({ ...f, phone: t }))}
+            placeholder="+213..."
+            placeholderTextColor="rgba(255,255,255,0.65)"
+            keyboardType="phone-pad"
+          />
+
+          <TouchableOpacity
+            style={[styles.saveBtn, (saving || deleting || uploading) && styles.disabled]}
+            onPress={saveProfile}
+            disabled={saving || deleting || uploading}
+          >
+            <Text style={styles.saveText}>{saving ? "Enregistrement..." : "Enregistrer"}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.logoutBtn, (saving || deleting || uploading) && styles.disabled]}
+            onPress={logout}
+            disabled={saving || deleting || uploading}
+          >
+            <Text style={styles.logoutText}>Se déconnecter</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.deleteBtn, (saving || deleting || uploading) && styles.disabled]}
+            onPress={deleteAccountAll}
+            disabled={saving || deleting || uploading}
+          >
+            <Text style={styles.deleteText}>{deleting ? "Suppression..." : "Supprimer le compte"}</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.footer}>UID: {user.uid}</Text>
+        </View>
+      </ScrollView>
+    </Background>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f8f9fa" },
+  bg: { flex: 1 },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.30)" },
+
+  container: { padding: 18, paddingBottom: 28 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20 },
-  header: { alignItems: "center", padding: 30 },
-  avatar: { width: 120, height: 120, borderRadius: 60, marginBottom: 15 },
-  name: { fontSize: 24, fontWeight: "bold", color: "#333" },
-  email: { fontSize: 16, color: "#666", marginTop: 5 },
-  uid: { fontSize: 12, color: "#999", marginTop: 10, fontFamily: "monospace" },
-  actions: { paddingHorizontal: 20 },
-  button: {
-    backgroundColor: "#007bff",
+
+  header: { fontSize: 26, fontWeight: "900", color: "#fff", textAlign: "center", marginBottom: 14 },
+  title: { fontSize: 18, fontWeight: "800", color: "#fff", textAlign: "center" },
+  sub: { marginTop: 8, color: "rgba(255,255,255,0.75)", textAlign: "center" },
+
+  card: {
+    borderRadius: 16,
     padding: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    marginVertical: 10,
+    backgroundColor: "rgba(0,0,0,0.40)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.20)",
   },
-  buttonText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
-  deleteButton: {
-    backgroundColor: "#dc3545",
-    padding: 16,
+
+  photoBox: { alignItems: "center", marginBottom: 12 },
+  avatar: { width: 110, height: 110, borderRadius: 55, backgroundColor: "rgba(255,255,255,0.15)" },
+
+  photoBtn: {
+    marginTop: 10,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.35)",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 12,
-    alignItems: "center",
-    marginVertical: 10,
   },
-  deleteText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
-  loginText: { fontSize: 18, color: "#666", textAlign: "center", marginBottom: 20 },
-  loginButton: { backgroundColor: "#007bff", padding: 14, borderRadius: 12, minWidth: 200 },
-  loginButtonText: { color: "#fff", fontWeight: "bold", textAlign: "center" },
-  footer: { alignItems: "center", padding: 20, marginTop: 30 },
-  version: { fontSize: 14, color: "#999" },
-  copyright: { fontSize: 12, color: "#ccc", marginTop: 5 },
+  photoBtnText: { color: "#fff", fontWeight: "900" },
+
+  label: { marginTop: 12, color: "rgba(255,255,255,0.90)", fontWeight: "900" },
+  input: {
+    marginTop: 6,
+    backgroundColor: "rgba(0,0,0,0.28)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
+    borderRadius: 12,
+    padding: 12,
+    color: "#fff",
+  },
+
+  saveBtn: { marginTop: 18, backgroundColor: "rgba(37, 99, 235, 0.95)", padding: 14, borderRadius: 12, alignItems: "center" },
+  saveText: { color: "#fff", fontWeight: "900" },
+
+  logoutBtn: { marginTop: 12, backgroundColor: "rgba(100, 116, 139, 0.92)", padding: 14, borderRadius: 12, alignItems: "center" },
+  logoutText: { color: "#fff", fontWeight: "900" },
+
+  deleteBtn: { marginTop: 12, backgroundColor: "rgba(220, 53, 69, 0.92)", padding: 14, borderRadius: 12, alignItems: "center" },
+  deleteText: { color: "#fff", fontWeight: "900" },
+
+  disabled: { opacity: 0.6 },
+  footer: { marginTop: 16, textAlign: "center", color: "rgba(255,255,255,0.65)" },
 });

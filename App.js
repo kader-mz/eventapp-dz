@@ -32,24 +32,22 @@ export default function App() {
 
   return (
     <NavigationContainer>
-      <Stack.Navigator
-        key={user ? "user" : "guest"}
-        initialRouteName={user ? "Drawer" : "Login"}
-      >
-        <Stack.Screen
-          name="Drawer"
-          component={DrawerNavigator}
-          options={{ headerShown: false }}
-        />
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        {user ? (
+          <>
+            <Stack.Screen name="Drawer" component={DrawerNavigator} />
 
-        {/* Détails (globaux) */}
-        <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: "Détails événement" }} />
-        <Stack.Screen name="HotelDetail" component={HotelDetailScreen} options={{ title: "Détails hôtel" }} />
-        <Stack.Screen name="RestaurantDetail" component={RestaurantDetailScreen} options={{ title: "Détails restaurant" }} />
-
-        {/* Auth */}
-        <Stack.Screen name="Login" component={LoginScreen} options={{ title: "Connexion" }} />
-        <Stack.Screen name="Signup" component={SignupScreen} options={{ title: "Créer un compte" }} />
+            {/* Détails globaux */}
+            <Stack.Screen name="EventDetail" component={EventDetailScreen} />
+            <Stack.Screen name="HotelDetail" component={HotelDetailScreen} />
+            <Stack.Screen name="RestaurantDetail" component={RestaurantDetailScreen} />
+          </>
+        ) : (
+          <>
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Signup" component={SignupScreen} />
+          </>
+        )}
       </Stack.Navigator>
     </NavigationContainer>
   );

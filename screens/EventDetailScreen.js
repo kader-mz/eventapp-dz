@@ -32,7 +32,6 @@ export default function EventDetailScreen() {
   const [isFav, setIsFav] = useState(false);
   const [isReserved, setIsReserved] = useState(false);
   const [checking, setChecking] = useState(true);
-
   const [processing, setProcessing] = useState(false);
 
   const user = auth.currentUser;
@@ -62,21 +61,20 @@ export default function EventDetailScreen() {
       if (!snap.exists()) {
         Alert.alert("Introuvable", "Événement non trouvé.");
         navigation.goBack();
-        return null;
+        return;
       }
 
-      const data = { id: snap.id, ...snap.data() };
-      setEvent(data);
-      return data;
+      setEvent({ id: snap.id, ...snap.data() });
     } catch (e) {
+      console.error(e);
       Alert.alert("Erreur", "Impossible de charger l'événement.");
-      return null;
     } finally {
       setLoading(false);
     }
   };
 
   const checkUserDocs = async () => {
+    // IMPORTANT: ne jamais faire getDoc sur favorites/reservations si pas connecté
     if (!user || !favRef || !resRef) {
       setIsFav(false);
       setIsReserved(false);
@@ -89,7 +87,7 @@ export default function EventDetailScreen() {
       setIsFav(favSnap.exists());
       setIsReserved(resSnap.exists());
     } catch (e) {
-      console.error("Erreur check fav/res :", e);
+      console.error(e);
     } finally {
       setChecking(false);
     }
@@ -134,6 +132,7 @@ export default function EventDetailScreen() {
         Alert.alert("Ajouté", "Événement ajouté aux favoris !");
       }
     } catch (e) {
+      console.error(e);
       Alert.alert("Erreur", "Action impossible.");
     } finally {
       setProcessing(false);
@@ -151,7 +150,6 @@ export default function EventDetailScreen() {
 
     setProcessing(true);
     try {
-      // 1) écrire réservation
       await setDoc(resRef, {
         userId: user.uid,
         userName: user.displayName || user.email,
@@ -159,12 +157,11 @@ export default function EventDetailScreen() {
         itemId: event.id,
         itemTitle: event.title,
         itemImage: event.image || "https://picsum.photos/400/200?random=502",
-        eventDate: event.date, // utile pour l'affichage dans MyReservationsScreen
+        eventDate: event.date,
         reservedAt: new Date().toISOString(),
         status: "confirmed",
       });
 
-      // 2) décrémenter la place
       await updateDoc(doc(db, "events", event.id), {
         availableSeats: increment(-1),
       });
@@ -174,6 +171,7 @@ export default function EventDetailScreen() {
 
       Alert.alert("Réservé !", `Place confirmée pour "${event.title}"`);
     } catch (e) {
+      console.error(e);
       Alert.alert("Erreur", "Réservation échouée.");
     } finally {
       setProcessing(false);
@@ -192,12 +190,8 @@ export default function EventDetailScreen() {
         onPress: async () => {
           setProcessing(true);
           try {
-            // 1) supprimer réservation
             await deleteDoc(resRef);
 
-            // 2) +1 place (sans dépasser capacity)
-            // Ici on fait simple: increment(+1) + un refetch.
-            // Si tu veux bloquer strictement à capacity côté serveur => transaction/Cloud Function.
             await updateDoc(doc(db, "events", event.id), {
               availableSeats: increment(1),
             });
@@ -207,6 +201,7 @@ export default function EventDetailScreen() {
 
             Alert.alert("Annulé", "Réservation annulée.");
           } catch (e) {
+            console.error(e);
             Alert.alert("Erreur", "Annulation échouée.");
           } finally {
             setProcessing(false);
@@ -260,16 +255,12 @@ export default function EventDetailScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.date}>
-          {formattedDate} à {formattedTime}
-        </Text>
+        <Text style={styles.date}>{formattedDate} à {formattedTime}</Text>
         <Text style={styles.location}>Lieu : {event.location}</Text>
 
         <View style={styles.infoRow}>
           <Text style={styles.label}>Prix :</Text>
-          <Text style={styles.price}>
-            {event.price > 0 ? `${event.price} DZD` : "Gratuit"}
-          </Text>
+          <Text style={styles.price}>{event.price > 0 ? `${event.price} DZD` : "Gratuit"}</Text>
         </View>
 
         <View style={styles.infoRow}>
@@ -293,19 +284,12 @@ export default function EventDetailScreen() {
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
-            style={[
-              styles.reserveButton,
-              (event.availableSeats <= 0 || processing) && styles.disabledButton,
-            ]}
+            style={[styles.reserveButton, (event.availableSeats <= 0 || processing) && styles.disabledButton]}
             onPress={reserve}
             disabled={event.availableSeats <= 0 || processing}
           >
             <Text style={styles.reserveText}>
-              {processing
-                ? "Traitement..."
-                : event.availableSeats > 0
-                ? "Réserver ma place"
-                : "Complet"}
+              {processing ? "Traitement..." : event.availableSeats > 0 ? "Réserver ma place" : "Complet"}
             </Text>
           </TouchableOpacity>
         )}
@@ -319,42 +303,22 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   image: { width: "100%", height: 250, resizeMode: "cover" },
   content: { padding: 20 },
-
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   title: { fontSize: 26, fontWeight: "bold", color: "#333", flex: 1, marginRight: 10 },
-
   favButton: { padding: 5 },
   favActive: { fontSize: 32, color: "#ffc107" },
   favInactive: { fontSize: 32, color: "#ccc" },
-
   date: { fontSize: 16, color: "#007bff", fontWeight: "600", marginBottom: 8 },
   location: { fontSize: 16, color: "#555", marginBottom: 15 },
-
   infoRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10 },
   label: { fontSize: 16, color: "#666" },
   price: { fontSize: 18, fontWeight: "bold", color: "#e91e63" },
-
   seats: { fontSize: 18, fontWeight: "bold", color: "#333" },
   seatsFull: { color: "#f44336" },
-
   description: { fontSize: 15, color: "#444", lineHeight: 22, marginVertical: 20 },
-
-  reserveButton: {
-    backgroundColor: "#007bff",
-    padding: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    marginTop: 20,
-  },
-  cancelButton: {
-    backgroundColor: "#dc3545",
-    padding: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    marginTop: 20,
-  },
+  reserveButton: { backgroundColor: "#007bff", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 20 },
+  cancelButton: { backgroundColor: "#dc3545", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 20 },
   disabledButton: { opacity: 0.6 },
-
   reserveText: { color: "#fff", fontSize: 18, fontWeight: "bold" },
   loading: { marginTop: 10, color: "#666" },
   error: { fontSize: 18, color: "#f44336" },

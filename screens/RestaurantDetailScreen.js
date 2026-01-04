@@ -1,3 +1,4 @@
+// screens/RestaurantDetailScreen.js
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -45,6 +46,42 @@ export default function RestaurantDetailScreen() {
     ]);
   };
 
+  const fetchRestaurant = async () => {
+    try {
+      const snap = await getDoc(doc(db, "restaurants", restaurantId));
+      if (!snap.exists()) {
+        Alert.alert("Introuvable", "Restaurant non trouvé.");
+        navigation.goBack();
+        return;
+      }
+      setRestaurant({ id: snap.id, ...snap.data() });
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Erreur", "Impossible de charger le restaurant.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const checkUserDocs = async () => {
+    if (!user || !favRef || !resRef) {
+      setIsFav(false);
+      setIsReserved(false);
+      setChecking(false);
+      return;
+    }
+
+    try {
+      const [favSnap, resSnap] = await Promise.all([getDoc(favRef), getDoc(resRef)]);
+      setIsFav(favSnap.exists());
+      setIsReserved(resSnap.exists());
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   useEffect(() => {
     if (!restaurantId) {
       Alert.alert("Erreur", "ID restaurant manquant.");
@@ -53,40 +90,12 @@ export default function RestaurantDetailScreen() {
     }
 
     const run = async () => {
-      try {
-        const snap = await getDoc(doc(db, "restaurants", restaurantId));
-        if (!snap.exists()) {
-          Alert.alert("Introuvable", "Restaurant non trouvé.");
-          navigation.goBack();
-          return;
-        }
-        setRestaurant({ id: snap.id, ...snap.data() });
-      } catch (e) {
-        Alert.alert("Erreur", "Impossible de charger le restaurant.");
-      } finally {
-        setLoading(false);
-      }
-
-      if (!user) {
-        setChecking(false);
-        return;
-      }
-
-      try {
-        const [favSnap, resSnap] = await Promise.all([
-          getDoc(favRef),
-          getDoc(resRef),
-        ]);
-        setIsFav(!!favSnap?.exists?.());
-        setIsReserved(!!resSnap?.exists?.());
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setChecking(false);
-      }
+      await fetchRestaurant();
+      await checkUserDocs();
     };
 
     run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurantId, user?.uid]);
 
   const toggleFav = async () => {
@@ -98,6 +107,7 @@ export default function RestaurantDetailScreen() {
       if (isFav) {
         await deleteDoc(favRef);
         setIsFav(false);
+        Alert.alert("Retiré", "Restaurant retiré des favoris.");
       } else {
         await setDoc(favRef, {
           userId: user.uid,
@@ -108,8 +118,10 @@ export default function RestaurantDetailScreen() {
           addedAt: new Date().toISOString(),
         });
         setIsFav(true);
+        Alert.alert("Ajouté", "Restaurant ajouté aux favoris !");
       }
     } catch (e) {
+      console.error(e);
       Alert.alert("Erreur", "Action impossible.");
     } finally {
       setProcessing(false);
@@ -132,8 +144,9 @@ export default function RestaurantDetailScreen() {
         status: "confirmed",
       });
       setIsReserved(true);
-      Alert.alert("Réservé", "Réservation enregistrée.");
+      Alert.alert("Réussi", "Réservation enregistrée.");
     } catch (e) {
+      console.error(e);
       Alert.alert("Erreur", "Réservation échouée.");
     } finally {
       setProcessing(false);
@@ -156,6 +169,7 @@ export default function RestaurantDetailScreen() {
             setIsReserved(false);
             Alert.alert("Annulé", "Réservation annulée.");
           } catch (e) {
+            console.error(e);
             Alert.alert("Erreur", "Annulation échouée.");
           } finally {
             setProcessing(false);
@@ -182,9 +196,19 @@ export default function RestaurantDetailScreen() {
     );
   }
 
+  const priceText =
+    typeof restaurant.priceMin === "number" && typeof restaurant.priceMax === "number"
+      ? `${restaurant.priceMin} - ${restaurant.priceMax} DZD`
+      : restaurant.priceRange
+      ? `Prix: ${restaurant.priceRange}`
+      : "Prix: —";
+
   return (
     <ScrollView style={styles.container}>
-      <Image source={{ uri: restaurant.image }} style={styles.image} />
+      <Image
+        source={{ uri: restaurant.image || "https://picsum.photos/400/200?random=999" }}
+        style={styles.image}
+      />
 
       <View style={styles.content}>
         <View style={styles.headerRow}>
@@ -202,30 +226,15 @@ export default function RestaurantDetailScreen() {
         <Text style={styles.sub}>{restaurant.address}</Text>
 
         <Text style={styles.desc}>{restaurant.description}</Text>
-
-        <Text style={styles.price}>
-          {restaurant.priceRange ? `Prix: ${restaurant.priceRange}` : "Prix: —"}
-        </Text>
+        <Text style={styles.price}>{priceText}</Text>
 
         {isReserved ? (
-          <TouchableOpacity
-            style={[styles.cancelBtn, processing && { opacity: 0.6 }]}
-            onPress={cancel}
-            disabled={processing}
-          >
-            <Text style={styles.btnText}>
-              {processing ? "Traitement..." : "Annuler"}
-            </Text>
+          <TouchableOpacity style={[styles.cancelBtn, processing && styles.disabled]} onPress={cancel} disabled={processing}>
+            <Text style={styles.btnText}>{processing ? "Traitement..." : "Annuler"}</Text>
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity
-            style={[styles.reserveBtn, processing && { opacity: 0.6 }]}
-            onPress={reserve}
-            disabled={processing}
-          >
-            <Text style={styles.btnText}>
-              {processing ? "Traitement..." : "Réserver"}
-            </Text>
+          <TouchableOpacity style={[styles.reserveBtn, processing && styles.disabled]} onPress={reserve} disabled={processing}>
+            <Text style={styles.btnText}>{processing ? "Traitement..." : "Réserver"}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -238,14 +247,18 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   image: { width: "100%", height: 260, resizeMode: "cover" },
   content: { padding: 18 },
+
   headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { fontSize: 22, fontWeight: "bold", color: "#333", flex: 1, marginRight: 10 },
   favActive: { fontSize: 32, color: "#ffc107" },
   favInactive: { fontSize: 32, color: "#bbb" },
+
   sub: { color: "#666", marginTop: 6 },
   desc: { marginTop: 14, color: "#444", lineHeight: 22 },
   price: { marginTop: 14, fontWeight: "700", color: "#e91e63" },
+
   reserveBtn: { marginTop: 18, backgroundColor: "#007bff", padding: 14, borderRadius: 12, alignItems: "center" },
   cancelBtn: { marginTop: 18, backgroundColor: "#dc3545", padding: 14, borderRadius: 12, alignItems: "center" },
   btnText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  disabled: { opacity: 0.6 },
 });
