@@ -1,10 +1,12 @@
 // App.js
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { onAuthStateChanged } from "firebase/auth";
 
-import { auth } from "./firebaseConfig";
+import { AuthProvider } from "./context/AuthContext";
+import { BookingProvider } from "./context/BookingContext";
+import { FavoritesProvider } from "./context/FavoritesContext";
+import { useAuth } from "./context/AuthContext";
 
 import DrawerNavigator from "./navigation/DrawerNavigator";
 import LoginScreen from "./screens/LoginScreen";
@@ -13,20 +15,13 @@ import SignupScreen from "./screens/SignupScreen";
 import EventDetailScreen from "./screens/EventDetailScreen";
 import HotelDetailScreen from "./screens/HotelDetailScreen";
 import RestaurantDetailScreen from "./screens/RestaurantDetailScreen";
+import DashboardScreen from "./screens/DashboardScreen";
+import BookingCartScreen from "./screens/BookingCartScreen";
 
 const Stack = createNativeStackNavigator();
 
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [booting, setBooting] = useState(true);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setUser(u || null);
-      setBooting(false);
-    });
-    return unsub;
-  }, []);
+function AppNavigator() {
+  const { user, booting } = useAuth();
 
   if (booting) return null;
 
@@ -37,10 +32,12 @@ export default function App() {
           <>
             <Stack.Screen name="Drawer" component={DrawerNavigator} />
 
-            {/* Détails globaux */}
+            {/* Détails et Booking */}
             <Stack.Screen name="EventDetail" component={EventDetailScreen} />
             <Stack.Screen name="HotelDetail" component={HotelDetailScreen} />
             <Stack.Screen name="RestaurantDetail" component={RestaurantDetailScreen} />
+            <Stack.Screen name="Dashboard" component={DashboardScreen} />
+            <Stack.Screen name="Cart" component={BookingCartScreen} />
           </>
         ) : (
           <>
@@ -50,5 +47,17 @@ export default function App() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BookingProvider>
+        <FavoritesProvider>
+          <AppNavigator />
+        </FavoritesProvider>
+      </BookingProvider>
+    </AuthProvider>
   );
 }

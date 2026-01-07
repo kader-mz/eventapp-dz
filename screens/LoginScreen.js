@@ -9,16 +9,16 @@ import {
   ImageBackground,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../firebaseConfig";
+import { useAuthMethods } from "../hooks/useAuthMethods";
+import { isValidEmail, translateFirebaseError } from "../utils/validation";
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-
   const [focus, setFocus] = useState({ email: false, password: false });
+
+  const { login, loading } = useAuthMethods();
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -26,19 +26,17 @@ export default function LoginScreen({ navigation }) {
       return;
     }
 
+    if (!isValidEmail(email)) {
+      Alert.alert("Erreur", "Veuillez entrer une adresse email valide.");
+      return;
+    }
+
     try {
-      setLoading(true);
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await login(email, password);
       // pas de navigation ici: Root/App gère via onAuthStateChanged
     } catch (error) {
-      let message = "Une erreur est survenue.";
-      if (error.code === "auth/invalid-credential") message = "Email ou mot de passe incorrect.";
-      else if (error.code === "auth/invalid-email") message = "L'adresse email est invalide.";
-      else if (error.code === "auth/network-request-failed") message = "Pas de connexion internet.";
-      else message = error.message;
+      const message = translateFirebaseError(error.code);
       Alert.alert("Erreur", message);
-    } finally {
-      setLoading(false);
     }
   };
 

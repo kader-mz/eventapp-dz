@@ -9,16 +9,17 @@ import {
   ImageBackground,
 } from "react-native";
 
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth } from "../firebaseConfig";
+import { useAuthMethods } from "../hooks/useAuthMethods";
+import { isValidEmail, isValidName, isValidPassword, translateFirebaseError } from "../utils/validation";
 
 export default function SignupScreen({ navigation }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
 
   const [focus, setFocus] = useState({ name: false, email: false, password: false });
+
+  const { signup, loading } = useAuthMethods();
 
   const handleSignup = async () => {
     if (!email || !password || !name) {
@@ -26,20 +27,27 @@ export default function SignupScreen({ navigation }) {
       return;
     }
 
+    if (!isValidName(name)) {
+      Alert.alert("Erreur", "Le nom doit contenir au moins 2 caractères.");
+      return;
+    }
+
+    if (!isValidEmail(email)) {
+      Alert.alert("Erreur", "Veuillez entrer une adresse email valide.");
+      return;
+    }
+
+    if (!isValidPassword(password)) {
+      Alert.alert("Erreur", "Le mot de passe doit contenir au moins 6 caractères.");
+      return;
+    }
+
     try {
-      setLoading(true);
-      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      await updateProfile(userCredential.user, { displayName: name.trim() });
+      await signup(name, email, password);
       // pas de navigation ici: Root/App gère via onAuthStateChanged
     } catch (error) {
-      let message = "Une erreur est survenue lors de la création du compte.";
-      if (error.code === "auth/email-already-in-use") message = "Cet email est déjà utilisé.";
-      else if (error.code === "auth/invalid-email") message = "L'adresse email est invalide.";
-      else if (error.code === "auth/weak-password") message = "Le mot de passe est trop faible (minimum 6 caractères).";
-      else message = error.message;
+      const message = translateFirebaseError(error.code, true);
       Alert.alert("Erreur", message);
-    } finally {
-      setLoading(false);
     }
   };
 

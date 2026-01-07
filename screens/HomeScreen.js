@@ -1,5 +1,5 @@
 // screens/HomeScreen.js
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState, memo } from "react";
 import {
   View,
   Text,
@@ -16,17 +16,50 @@ import {
 } from "react-native";
 
 import { useNavigation } from "@react-navigation/native";
-import { collection, getDocs, orderBy, query } from "firebase/firestore";
-import { db } from "../firebaseConfig";
+import { useFirestore } from "../hooks/useFirestore";
+import { extractWilaya } from "../utils/validation";
 
 const EVENT_TYPES = ["concert", "festival", "événement"];
 
+// Mémoriser le composant card pour éviter les re-renders inutiles
+const EventCard = memo(({ item, onPress }) => {
+  const image = item.image || "https://picsum.photos/400/200?random=1";
+  const date = item.date ? new Date(item.date) : null;
+
+  return (
+    <TouchableOpacity
+      style={styles.card}
+      activeOpacity={0.9}
+      onPress={() => onPress(item.id)}
+    >
+      <Image source={{ uri: image }} style={styles.img} />
+      <View style={styles.info}>
+        <Text style={styles.title} numberOfLines={1}>
+          {item.title || "Événement"}
+        </Text>
+
+        <Text style={styles.sub} numberOfLines={1}>
+          {date ? date.toLocaleDateString("fr-DZ") : "Date: —"} • {item.location || "Lieu: —"}
+        </Text>
+
+        <Text style={styles.sub} numberOfLines={1}>
+          Type: {item.category || "—"}
+        </Text>
+
+        <Text style={styles.sub}>
+          Places: {typeof item.availableSeats === "number" ? item.availableSeats : "—"} /{" "}
+          {typeof item.capacity === "number" ? item.capacity : "—"}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+EventCard.displayName = 'EventCard';
+
 export default function HomeScreen() {
   const navigation = useNavigation();
-
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { data: events, loading, fetch } = useFirestore("events", "date");
 
   // filtres
   const [wilayaQuery, setWilayaQuery] = useState("");
@@ -35,34 +68,15 @@ export default function HomeScreen() {
   const [typeQuery, setTypeQuery] = useState("");
   const [selectedType, setSelectedType] = useState(null);
 
-  const fetchEvents = async () => {
-    try {
-      const q = query(collection(db, "events"), orderBy("date", "asc"));
-      const snap = await getDocs(q);
-      setEvents(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    } catch (e) {
-      console.error(e);
-      Alert.alert("Erreur", "Impossible de charger les événements.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchEvents();
-  }, []);
+  React.useEffect(() => {
+    fetch();
+  }, [fetch]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchEvents();
-  };
-
-  const extractWilaya = (locationText) => {
-    const s = String(locationText || "").trim();
-    if (!s) return "";
-    const parts = s.split(",").map((p) => p.trim()).filter(Boolean);
-    return parts.length ? parts[parts.length - 1] : s;
+    fetch().then(() => setRefreshing(false));
   };
 
   const wilayas = useMemo(() => {
@@ -111,37 +125,8 @@ export default function HomeScreen() {
     setSelectedType(null);
   };
 
-  const renderItem = ({ item }) => {
-    const image = item.image || "https://picsum.photos/400/200?random=1";
-    const date = item.date ? new Date(item.date) : null;
-
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.9}
-        onPress={() => navigation.navigate("EventDetail", { eventId: item.id })}
-      >
-        <Image source={{ uri: image }} style={styles.img} />
-        <View style={styles.info}>
-          <Text style={styles.title} numberOfLines={1}>
-            {item.title || "Événement"}
-          </Text>
-
-          <Text style={styles.sub} numberOfLines={1}>
-            {date ? date.toLocaleDateString("fr-DZ") : "Date: —"} • {item.location || "Lieu: —"}
-          </Text>
-
-          <Text style={styles.sub} numberOfLines={1}>
-            Type: {item.category || "—"}
-          </Text>
-
-          <Text style={styles.sub}>
-            Places: {typeof item.availableSeats === "number" ? item.availableSeats : "—"} /{" "}
-            {typeof item.capacity === "number" ? item.capacity : "—"}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
+  const handleNavigate = (eventId) => {
+    navigation.navigate("EventDetail", { eventId });
   };
 
   if (loading) {
@@ -157,7 +142,7 @@ export default function HomeScreen() {
       <View style={styles.overlay} />
 
       <View style={styles.container}>
-        <Text style={styles.header}>Evénements</Text>
+        <Text style={styles.header}>Événements</Text>
 
         {/* Filtres (sur fond sombre) */}
         <View style={styles.filters}>
@@ -227,10 +212,13 @@ export default function HomeScreen() {
         <FlatList
           data={filteredEvents}
           keyExtractor={(i) => i.id}
-          renderItem={renderItem}
+          renderItem={({ item }) => <EventCard item={item} onPress={handleNavigate} />}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>Aucun événement.</Text>}
           contentContainerStyle={{ paddingBottom: 20 }}
+          removeClippedSubviews={true}
+          maxToRenderPerBatch={10}
+          updateCellsBatchingPeriod={50}
         />
       </View>
     </ImageBackground>
