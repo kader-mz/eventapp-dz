@@ -46,10 +46,7 @@ export default function PaymentScreen() {
   };
 
   return (
-    <ImageBackground source={require('../assets/auth-bg.jpg')} style={styles.bg} resizeMode="cover">
-      <View style={styles.overlay} />
-
-      <View style={styles.container}>
+    <View style={styles.container}>
         <Text style={styles.title}>Paiement (mode démo)</Text>
         <Text style={styles.summary}>Articles: {items.length}</Text>
         <Text style={styles.summary}>Total: {totalPrice.toFixed(2)}€</Text>
@@ -61,8 +58,7 @@ export default function PaymentScreen() {
         <TouchableOpacity style={styles.cancelBtn} onPress={() => navigation.goBack()}>
           <Text style={styles.cancelText}>Annuler</Text>
         </TouchableOpacity>
-      </View>
-    </ImageBackground>
+    </View>
   );
 }
 

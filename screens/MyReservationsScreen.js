@@ -25,12 +25,14 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import { useNavigation } from "@react-navigation/native";
+import { useTheme } from "../context/ThemeContext";
 
 export default function MyReservationsScreen() {
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const navigation = useNavigation();
+  const { colors } = useTheme();
   const user = auth.currentUser;
 
   useEffect(() => {
@@ -115,21 +117,21 @@ export default function MyReservationsScreen() {
     const image = item.itemImage || item.eventImage || "https://picsum.photos/200/200?random=301";
 
     return (
-      <TouchableOpacity style={styles.card} activeOpacity={0.9} onPress={() => goToDetail(item)}>
+      <TouchableOpacity style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]} activeOpacity={0.9} onPress={() => goToDetail(item)}>
         <View style={styles.row}>
           <Image source={{ uri: image }} style={styles.img} />
           <View style={styles.info}>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
               {title}
             </Text>
-            <Text style={styles.sub}>
+            <Text style={[styles.sub, { color: colors.textSecondary }]}>
               Réservé le {item.reservedAt ? new Date(item.reservedAt).toLocaleDateString("fr-DZ") : "—"}
             </Text>
-            <Text style={styles.sub}>Type: {item.itemType || "event"}</Text>
+            <Text style={[styles.sub, { color: colors.textSecondary }]}>Type: {item.itemType || "event"}</Text>
           </View>
         </View>
 
-        <TouchableOpacity style={styles.cancelBtn} onPress={() => cancelReservation(item)}>
+        <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.danger }]} onPress={() => cancelReservation(item)}>
           <Text style={styles.cancelText}>Annuler</Text>
         </TouchableOpacity>
       </TouchableOpacity>
@@ -138,43 +140,33 @@ export default function MyReservationsScreen() {
 
   if (!user) {
     return (
-      <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-        <View style={styles.overlay} />
-        <View style={styles.center}>
-          <Text style={styles.empty}>Vous êtes déconnecté.</Text>
-          <Text style={styles.small}>Retour à Connexion automatique.</Text>
-        </View>
-      </ImageBackground>
+      <View style={[styles.bg, styles.center, { backgroundColor: colors.background }]}>
+        <Text style={[styles.empty, { color: colors.text }]}>Vous êtes déconnecté.</Text>
+        <Text style={[styles.small, { color: colors.textSecondary }]}>Retour à Connexion automatique.</Text>
+      </View>
     );
   }
 
   if (loading) {
     return (
-      <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-        <View style={styles.overlay} />
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#fff" />
-        </View>
-      </ImageBackground>
+      <View style={[styles.bg, styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.text} />
+      </View>
     );
   }
 
   return (
-    <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-      <View style={styles.overlay} />
-
-      <View style={styles.container}>
-        <Text style={styles.header}>Mes Réservations</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Text style={[styles.header, { color: colors.text }]}>Mes Réservations</Text>
 
         <FlatList
           data={reservations}
           keyExtractor={(i) => i.id}
           renderItem={renderItem}
-          ListEmptyComponent={<Text style={styles.empty}>Aucune réservation.</Text>}
+          ListEmptyComponent={<Text style={[styles.empty, { color: colors.text }]}>Aucune réservation.</Text>}
           contentContainerStyle={{ paddingBottom: 20 }}
         />
-      </View>
-    </ImageBackground>
+    </View>
   );
 }
 

@@ -16,11 +16,15 @@ import {
 } from "react-native";
 
 import { useNavigation } from "@react-navigation/native";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc } from "firebase/firestore";
 import { db } from "../firebaseConfig";
+import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
 
 export default function RestaurantsScreen() {
   const navigation = useNavigation();
+  const { colors } = useTheme();
+  const { user } = useAuth();
 
   const [allRestaurants, setAllRestaurants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +35,7 @@ export default function RestaurantsScreen() {
 
   // Modal préférences table
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedRestaurant, setSelectedRestaurant] = useState(null);
   const [prefs, setPrefs] = useState({
     nbPersonnes: "2",
     heure: "20:00",
@@ -89,6 +94,52 @@ export default function RestaurantsScreen() {
     setWilayaQuery("");
   };
 
+  const openModalPrefs = (restaurant) => {
+    setSelectedRestaurant(restaurant);
+    setModalOpen(true);
+  };
+
+  const validatePrefs = async () => {
+    if (!prefs.nbPersonnes.trim() || isNaN(parseInt(prefs.nbPersonnes))) {
+      Alert.alert("Erreur", "Le nombre de personnes doit être un numéro");
+      return;
+    }
+
+    if (!selectedRestaurant || !user) {
+      Alert.alert("Erreur", "Veuillez vous connecter pour continuer");
+      return;
+    }
+
+    try {
+      // Document ID format: uid_restaurant_itemId (replace _ with - in itemId)
+      const sanitizedId = selectedRestaurant.id.replace(/_/g, "-");
+      const reservationId = `${user.uid}_restaurant_${sanitizedId}`;
+      
+      const reservationData = {
+        userId: user.uid,
+        itemType: "restaurant",
+        itemId: selectedRestaurant.id,
+        itemTitle: selectedRestaurant.name,
+        itemImage: selectedRestaurant.image,
+        nbPersonnes: parseInt(prefs.nbPersonnes),
+        heure: prefs.heure,
+        zone: prefs.zone,
+        note: prefs.note,
+        reservedAt: new Date().toISOString(),
+        status: "confirmed",
+      };
+
+      await setDoc(doc(db, "reservations", reservationId), reservationData);
+      
+      Alert.alert("Succès", "Réservation sauvegardée");
+      setModalOpen(false);
+      setPrefs({ nbPersonnes: "2", heure: "20:00", zone: "Salle", note: "" });
+    } catch (error) {
+      console.error("Erreur réservation:", error);
+      Alert.alert("Erreur", "Impossible de sauvegarder la réservation");
+    }
+  };
+
   const renderItem = ({ item }) => {
     const priceText =
       typeof item.priceMin === "number" && typeof item.priceMax === "number"
@@ -99,7 +150,13 @@ export default function RestaurantsScreen() {
 
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
         activeOpacity={0.9}
         onPress={() => navigation.navigate("RestaurantDetail", { restaurantId: item.id })}
       >
@@ -108,21 +165,21 @@ export default function RestaurantsScreen() {
           style={styles.img}
         />
         <View style={styles.info}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
             {item.name || "Restaurant"}
           </Text>
 
-          <Text style={styles.sub} numberOfLines={1}>
+          <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
             {item.city || "—"}
           </Text>
 
-          <Text style={styles.sub} numberOfLines={1}>
+          <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
             {item.address || "Adresse: —"}
           </Text>
 
-          <Text style={styles.price}>{priceText}</Text>
+          <Text style={[styles.price, { color: colors.danger }]}>{priceText}</Text>
 
-          <TouchableOpacity style={styles.prefBtn} onPress={() => setModalOpen(true)}>
+          <TouchableOpacity style={[styles.prefBtn, { backgroundColor: colors.primary }]} onPress={() => openModalPrefs(item)}>
             <Text style={styles.prefText}>Préférences table</Text>
           </TouchableOpacity>
         </View>
@@ -132,22 +189,19 @@ export default function RestaurantsScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.text} />
       </View>
     );
   }
 
   return (
-    <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-      <View style={styles.overlay} />
-
-      <View style={styles.container}>
-        <Text style={styles.header}>Restaurants</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Text style={[styles.header, { color: colors.text }]}>Restaurants</Text>
 
         {/* Recherche wilaya */}
         <View style={styles.searchBox}>
-          <Text style={styles.label}>Rechercher une wilaya</Text>
+          <Text style={[styles.label, { color: colors.text }]}>Rechercher une wilaya</Text>
 
           <TextInput
             value={wilayaQuery}
@@ -156,14 +210,22 @@ export default function RestaurantsScreen() {
               setSelectedWilaya(null);
             }}
             placeholder="Ex: Annaba, Alger, Oran..."
-            placeholderTextColor="rgba(255,255,255,0.85)"
-            style={[styles.searchInput, focus.search && styles.searchFocus]}
+            placeholderTextColor={colors.textSecondary}
+            style={[
+              styles.searchInput,
+              focus.search && styles.searchFocus,
+              {
+                color: colors.text,
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
             onFocus={() => setFocus({ search: true })}
             onBlur={() => setFocus({ search: false })}
           />
 
           {wilayaSuggestions.length > 0 && (
-            <View style={styles.suggestBox}>
+            <View style={[styles.suggestBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
               {wilayaSuggestions.map((w, idx) => (
                 <Pressable
                   key={w}
@@ -171,17 +233,17 @@ export default function RestaurantsScreen() {
                     setSelectedWilaya(w);
                     setWilayaQuery(w);
                   }}
-                  style={[styles.suggestItem, idx === 0 && { borderTopWidth: 0 }]}
+                  style={[styles.suggestItem, idx === 0 && { borderTopWidth: 0 }, { borderTopColor: colors.border }]}
                 >
-                  <Text style={styles.suggestText}>{w}</Text>
+                  <Text style={[styles.suggestText, { color: colors.text }]}>{w}</Text>
                 </Pressable>
               ))}
             </View>
           )}
 
           {(wilayaQuery || selectedWilaya) && (
-            <Pressable onPress={clearWilaya} style={styles.clearBtn}>
-              <Text style={styles.clearText}>Tout</Text>
+            <Pressable onPress={clearWilaya} style={[styles.clearBtn, { backgroundColor: colors.primary }]}>
+              <Text style={[styles.clearText, { color: '#fff' }]}>Tout</Text>
             </Pressable>
           )}
         </View>
@@ -190,72 +252,100 @@ export default function RestaurantsScreen() {
           data={filtered}
           keyExtractor={(i) => i.id}
           renderItem={renderItem}
-          ListEmptyComponent={<Text style={styles.empty}>Aucun restaurant.</Text>}
+          ListEmptyComponent={<Text style={[styles.empty, { color: colors.text }]}>Aucun restaurant.</Text>}
           contentContainerStyle={{ paddingBottom: 20 }}
         />
 
         {/* Modal préférences table */}
         <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Préférences table</Text>
+          <View style={[styles.modalBackdrop, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Préférences table</Text>
 
-              <Text style={styles.modalLabel}>Nombre de personnes</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Nombre de personnes</Text>
               <TextInput
                 value={prefs.nbPersonnes}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, nbPersonnes: t }))}
                 keyboardType="numeric"
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
-              <Text style={styles.modalLabel}>Heure</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Heure</Text>
               <TextInput
                 value={prefs.heure}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, heure: t }))}
                 placeholder="ex: 20:00"
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
-              <Text style={styles.modalLabel}>Zone</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Zone</Text>
               <TextInput
                 value={prefs.zone}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, zone: t }))}
                 placeholder="Salle / Terrasse / VIP"
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
-              <Text style={styles.modalLabel}>Note (optionnel)</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Note (optionnel)</Text>
               <TextInput
                 value={prefs.note}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, note: t }))}
                 placeholder="ex: anniversaire, près fenêtre..."
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
               <View style={styles.modalRow}>
-                <TouchableOpacity style={[styles.modalBtn, styles.modalCancel]} onPress={() => setModalOpen(false)}>
+                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: colors.textSecondary }]} onPress={() => setModalOpen(false)}>
                   <Text style={styles.modalBtnText}>Annuler</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalBtn, styles.modalOk]} onPress={() => setModalOpen(false)}>
+                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: colors.primary }]} onPress={validatePrefs}>
                   <Text style={styles.modalBtnText}>Valider</Text>
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.modalHint}>Filtre wilaya: {selectedWilaya || wilayaQuery || "Toutes"}</Text>
+              <Text style={[styles.modalHint, { color: colors.textSecondary }]}>Filtre wilaya: {selectedWilaya || wilayaQuery || "Toutes"}</Text>
             </View>
           </View>
         </Modal>
       </View>
-    </ImageBackground>
-  );
+    );
 }
 
 const styles = StyleSheet.create({
-  bg: { flex: 1 },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.30)" },
-
   container: { flex: 1 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#000" },
+  center: { flex: 1, justifyContent: "center", alignItems: "center" },
 
   header: { fontSize: 26, fontWeight: "900", paddingTop: 18, paddingBottom: 10, color: "#fff", textAlign: "center" },
   empty: { textAlign: "center", marginTop: 40, color: "rgba(255,255,255,0.85)" },

@@ -66,14 +66,7 @@ export default function DashboardScreen({ navigation }) {
   }
 
   return (
-    <ImageBackground
-      source={require('../assets/auth-bg.jpg')}
-      style={styles.bg}
-      resizeMode="cover"
-    >
-      <View style={styles.overlay} />
-
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* En-tête utilisateur */}
         <View style={styles.userHeader}>
           <View style={styles.avatar}>
@@ -183,8 +176,7 @@ export default function DashboardScreen({ navigation }) {
 
         <View style={{ height: 30 }} />
       </ScrollView>
-    </ImageBackground>
-  );
+    );
 }
 
 const styles = StyleSheet.create({

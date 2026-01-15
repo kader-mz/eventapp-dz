@@ -16,13 +16,17 @@ import {
 } from "react-native";
 
 import { useNavigation } from "@react-navigation/native";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc } from "firebase/firestore";
 import { db } from "../firebaseConfig";
+import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
 
 const STARS = [5, 4, 3, 2, 1];
 
 export default function HotelsScreen() {
   const navigation = useNavigation();
+  const { colors } = useTheme();
+  const { user } = useAuth();
 
   const [allHotels, setAllHotels] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +38,7 @@ export default function HotelsScreen() {
 
   // modal préférences chambre
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedHotel, setSelectedHotel] = useState(null);
   const [prefs, setPrefs] = useState({ typeChambre: "", nbNuits: "1", nbPersonnes: "1" });
 
   const [focus, setFocus] = useState({ search: false });
@@ -90,8 +95,58 @@ export default function HotelsScreen() {
     setWilayaQuery("");
   };
 
-  const openModalPrefs = () => setModalOpen(true);
-  const validatePrefs = () => setModalOpen(false);
+  const openModalPrefs = (hotel) => {
+    setSelectedHotel(hotel);
+    setModalOpen(true);
+  };
+
+  const validatePrefs = async () => {
+    if (!prefs.typeChambre.trim()) {
+      Alert.alert("Erreur", "Veuillez entrer le type de chambre");
+      return;
+    }
+    if (!prefs.nbNuits.trim() || isNaN(parseInt(prefs.nbNuits))) {
+      Alert.alert("Erreur", "Le nombre de nuits doit être un numéro");
+      return;
+    }
+    if (!prefs.nbPersonnes.trim() || isNaN(parseInt(prefs.nbPersonnes))) {
+      Alert.alert("Erreur", "Le nombre de personnes doit être un numéro");
+      return;
+    }
+
+    if (!selectedHotel || !user) {
+      Alert.alert("Erreur", "Veuillez vous connecter pour continuer");
+      return;
+    }
+
+    try {
+      // Document ID format: uid_hotel_itemId (replace _ with - in itemId)
+      const sanitizedId = selectedHotel.id.replace(/_/g, "-");
+      const reservationId = `${user.uid}_hotel_${sanitizedId}`;
+      
+      const reservationData = {
+        userId: user.uid,
+        itemType: "hotel",
+        itemId: selectedHotel.id,
+        itemTitle: selectedHotel.name,
+        itemImage: selectedHotel.image,
+        typeChambre: prefs.typeChambre,
+        nbNuits: parseInt(prefs.nbNuits),
+        nbPersonnes: parseInt(prefs.nbPersonnes),
+        reservedAt: new Date().toISOString(),
+        status: "confirmed",
+      };
+
+      await setDoc(doc(db, "reservations", reservationId), reservationData);
+      
+      Alert.alert("Succès", "Réservation sauvegardée");
+      setModalOpen(false);
+      setPrefs({ typeChambre: "", nbNuits: "1", nbPersonnes: "1" });
+    } catch (error) {
+      console.error("Erreur réservation:", error);
+      Alert.alert("Erreur", "Impossible de sauvegarder la réservation");
+    }
+  };
 
   const renderItem = ({ item }) => {
     const priceText =
@@ -101,27 +156,33 @@ export default function HotelsScreen() {
 
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
         activeOpacity={0.9}
         onPress={() => navigation.navigate("HotelDetail", { hotelId: item.id })}
       >
         <Image source={{ uri: item.image }} style={styles.img} />
         <View style={styles.info}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
             {item.name || "Hôtel"}
           </Text>
 
-          <Text style={styles.sub} numberOfLines={1}>
+          <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
             {item.city || "—"} • {item.stars ? `${item.stars}★` : "—"}
           </Text>
 
-          <Text style={styles.sub} numberOfLines={1}>
+          <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
             {item.address || "Adresse: —"}
           </Text>
 
-          <Text style={styles.price}>{priceText}</Text>
+          <Text style={[styles.price, { color: colors.danger }]}>{priceText}</Text>
 
-          <TouchableOpacity style={styles.prefBtn} onPress={openModalPrefs}>
+          <TouchableOpacity style={[styles.prefBtn, { backgroundColor: colors.primary }]} onPress={() => openModalPrefs(item)}>
             <Text style={styles.prefText}>Préférences chambre</Text>
           </TouchableOpacity>
         </View>
@@ -131,22 +192,19 @@ export default function HotelsScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.text} />
       </View>
     );
   }
 
   return (
-    <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-      <View style={styles.overlay} />
-
-      <View style={styles.container}>
-        <Text style={styles.header}>Hôtels</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Text style={[styles.header, { color: colors.text }]}>Hôtels</Text>
 
         {/* Recherche wilaya */}
         <View style={styles.searchBox}>
-          <Text style={styles.label}>Rechercher une wilaya</Text>
+          <Text style={[styles.label, { color: colors.text }]}>Rechercher une wilaya</Text>
 
           <TextInput
             value={wilayaQuery}
@@ -155,15 +213,23 @@ export default function HotelsScreen() {
               setSelectedWilaya(null);
             }}
             placeholder="Ex: Annaba, Alger, Oran..."
-            placeholderTextColor="rgba(255,255,255,0.85)"
-            style={[styles.searchInput, focus.search && styles.searchFocus]}
+            placeholderTextColor={colors.textSecondary}
+            style={[
+              styles.searchInput,
+              focus.search && styles.searchFocus,
+              {
+                color: colors.text,
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
             onFocus={() => setFocus({ search: true })}
             onBlur={() => setFocus({ search: false })}
           />
 
           {/* Suggestions */}
           {wilayaSuggestions.length > 0 && (
-            <View style={styles.suggestBox}>
+            <View style={[styles.suggestBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
               {wilayaSuggestions.map((w, idx) => (
                 <Pressable
                   key={w}
@@ -171,9 +237,9 @@ export default function HotelsScreen() {
                     setSelectedWilaya(w);
                     setWilayaQuery(w);
                   }}
-                  style={[styles.suggestItem, idx === 0 && { borderTopWidth: 0 }]}
+                  style={[styles.suggestItem, idx === 0 && { borderTopWidth: 0 }, { borderTopColor: colors.border }]}
                 >
-                  <Text style={styles.suggestText}>{w}</Text>
+                  <Text style={[styles.suggestText, { color: colors.text }]}>{w}</Text>
                 </Pressable>
               ))}
             </View>
@@ -188,15 +254,22 @@ export default function HotelsScreen() {
               <Pressable
                 key={String(s)}
                 onPress={() => setSelectedStars(s)}
-                style={[styles.chip, active && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  active && styles.chipActive,
+                  {
+                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.primary : colors.card,
+                  },
+                ]}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{s} ★</Text>
+                <Text style={[styles.chipText, { color: colors.text }]}>{s} ★</Text>
               </Pressable>
             );
           })}
 
-          <Pressable onPress={clearAll} style={styles.clearBtn}>
-            <Text style={styles.clearText}>Tout</Text>
+          <Pressable onPress={clearAll} style={[styles.clearBtn, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.clearText, { color: '#fff' }]}>Tout</Text>
           </Pressable>
         </View>
 
@@ -204,50 +277,74 @@ export default function HotelsScreen() {
           data={filtered}
           keyExtractor={(i) => i.id}
           renderItem={renderItem}
-          ListEmptyComponent={<Text style={styles.empty}>Aucun hôtel.</Text>}
+          ListEmptyComponent={<Text style={[styles.empty, { color: colors.text }]}>Aucun hôtel.</Text>}
           contentContainerStyle={{ paddingBottom: 20 }}
         />
 
         {/* Modal préférences chambre */}
         <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Préférences chambre</Text>
+          <View style={[styles.modalBackdrop, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Préférences chambre</Text>
 
-              <Text style={styles.modalLabel}>Type de chambre</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Type de chambre</Text>
               <TextInput
                 value={prefs.typeChambre}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, typeChambre: t }))}
                 placeholder="ex: Single / Double / Suite"
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
-              <Text style={styles.modalLabel}>Nombre de nuits</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Nombre de nuits</Text>
               <TextInput
                 value={prefs.nbNuits}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, nbNuits: t }))}
                 keyboardType="numeric"
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
-              <Text style={styles.modalLabel}>Nombre de personnes</Text>
+              <Text style={[styles.modalLabel, { color: colors.text }]}>Nombre de personnes</Text>
               <TextInput
                 value={prefs.nbPersonnes}
                 onChangeText={(t) => setPrefs((p) => ({ ...p, nbPersonnes: t }))}
                 keyboardType="numeric"
-                style={styles.modalInput}
+                placeholderTextColor={colors.textSecondary}
+                style={[
+                  styles.modalInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               />
 
               <View style={styles.modalRow}>
-                <TouchableOpacity style={[styles.modalBtn, styles.modalCancel]} onPress={() => setModalOpen(false)}>
+                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: colors.textSecondary }]} onPress={() => setModalOpen(false)}>
                   <Text style={styles.modalBtnText}>Annuler</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalBtn, styles.modalOk]} onPress={validatePrefs}>
+                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: colors.primary }]} onPress={validatePrefs}>
                   <Text style={styles.modalBtnText}>Valider</Text>
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.modalHint}>
+              <Text style={[styles.modalHint, { color: colors.textSecondary }]}>
                 Filtre: {selectedWilaya || (wilayaQuery ? wilayaQuery : "Toutes wilayas")} •{" "}
                 {selectedStars ? `${selectedStars}★` : "Toutes étoiles"}
               </Text>
@@ -255,15 +352,11 @@ export default function HotelsScreen() {
           </View>
         </Modal>
       </View>
-    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: { flex: 1 },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.30)" },
-
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: "#fafafa" },
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#000" },
 
   header: { fontSize: 26, fontWeight: "900", paddingTop: 18, paddingBottom: 10, color: "#fff", textAlign: "center" },

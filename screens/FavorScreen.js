@@ -15,12 +15,14 @@ import {
 import { collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import { useNavigation } from "@react-navigation/native";
+import { useTheme } from "../context/ThemeContext";
 
 export default function FavorScreen() {
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const navigation = useNavigation();
+  const { colors } = useTheme();
   const user = auth.currentUser;
 
   useEffect(() => {
@@ -67,16 +69,16 @@ export default function FavorScreen() {
     const image = item.itemImage || item.eventImage || "https://picsum.photos/200/200?random=401";
 
     return (
-      <TouchableOpacity style={styles.card} activeOpacity={0.9} onPress={() => goToDetail(item)}>
+      <TouchableOpacity style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]} activeOpacity={0.9} onPress={() => goToDetail(item)}>
         <Image source={{ uri: image }} style={styles.img} />
         <View style={styles.info}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
             {title}
           </Text>
-          <Text style={styles.sub}>
+          <Text style={[styles.sub, { color: colors.textSecondary }]}>
             Ajouté le {item.addedAt ? new Date(item.addedAt).toLocaleDateString("fr-DZ") : "—"}
           </Text>
-          <Text style={styles.sub}>Type: {item.itemType || "event"}</Text>
+          <Text style={[styles.sub, { color: colors.textSecondary }]}>Type: {item.itemType || "event"}</Text>
         </View>
       </TouchableOpacity>
     );
@@ -84,56 +86,48 @@ export default function FavorScreen() {
 
   if (!user) {
     return (
-      <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-        <View style={styles.overlay} />
-        <View style={styles.center}>
-          <Text style={styles.empty}>Vous êtes déconnecté.</Text>
-          <Text style={styles.small}>Retour à Connexion automatique.</Text>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={[styles.center, { backgroundColor: colors.background }]}>
+          <Text style={[styles.empty, { color: colors.text }]}>Vous êtes déconnecté.</Text>
+          <Text style={[styles.small, { color: colors.textSecondary }]}>Retour à Connexion automatique.</Text>
         </View>
-      </ImageBackground>
+      </View>
     );
   }
 
   if (loading) {
     return (
-      <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-        <View style={styles.overlay} />
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#fff" />
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={[styles.center, { backgroundColor: colors.background }]}>
+          <ActivityIndicator size="large" color={colors.text} />
         </View>
-      </ImageBackground>
+      </View>
     );
   }
 
   return (
-    <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-      <View style={styles.overlay} />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
 
-      <View style={styles.container}>
-        <Text style={styles.header}>Mes Favoris</Text>
+      <Text style={[styles.header, { color: colors.text }]}>Mes Favoris</Text>
 
         <FlatList
           data={favorites}
           keyExtractor={(i) => i.id}
           renderItem={renderItem}
-          ListEmptyComponent={<Text style={styles.empty}>Aucun favori.</Text>}
+          ListEmptyComponent={<Text style={[styles.empty, { color: colors.text }]}>Aucun favori.</Text>}
           contentContainerStyle={{ paddingBottom: 20 }}
         />
-      </View>
-    </ImageBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: { flex: 1 },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.30)" },
+  container: { flex: 1, backgroundColor: "#fafafa" },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: "#fafafa" },
 
-  container: { flex: 1 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20 },
-
-  header: { fontSize: 26, fontWeight: "900", padding: 18, color: "#fff", textAlign: "center" },
-  empty: { textAlign: "center", marginTop: 20, color: "rgba(255,255,255,0.85)", fontSize: 16 },
-  small: { marginTop: 6, color: "rgba(255,255,255,0.65)", textAlign: "center" },
+  header: { fontSize: 26, fontWeight: "900", padding: 18, color: "#333", textAlign: "center" },
+  empty: { textAlign: "center", marginTop: 20, color: "#999", fontSize: 16 },
+  small: { marginTop: 6, color: "#bbb", textAlign: "center" },
 
   card: {
     flexDirection: "row",

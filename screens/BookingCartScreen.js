@@ -52,12 +52,7 @@ export default function BookingCartScreen({ navigation }) {
 
   if (cart.length === 0) {
     return (
-      <ImageBackground
-        source={require('../assets/auth-bg.jpg')}
-        style={styles.bg}
-        resizeMode="cover"
-      >
-        <View style={styles.overlay} />
+      <View style={styles.bg}>
         <View style={styles.emptyContainer}>
           <MaterialCommunityIcons name="cart-off" size={64} color="rgba(255,255,255,0.5)" />
           <Text style={styles.emptyText}>Votre panier est vide</Text>
@@ -68,19 +63,12 @@ export default function BookingCartScreen({ navigation }) {
             <Text style={styles.continuBtnText}>Continuer vos réservations</Text>
           </TouchableOpacity>
         </View>
-      </ImageBackground>
+      </View>
     );
   }
 
   return (
-    <ImageBackground
-      source={require('../assets/auth-bg.jpg')}
-      style={styles.bg}
-      resizeMode="cover"
-    >
-      <View style={styles.overlay} />
-
-      <View style={styles.container}>
+    <View style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.title}>Votre Panier</Text>
           {cart.length > 0 && (
@@ -145,8 +133,7 @@ export default function BookingCartScreen({ navigation }) {
           </View>
         </View>
       </View>
-    </ImageBackground>
-  );
+    );
 }
 
 const styles = StyleSheet.create({

@@ -43,11 +43,14 @@ export function BookingProvider({ children }) {
 
       setLoading(true);
       try {
-        const reservationId = `RES-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
+        // For PaymentScreen context (full cart reservation)
+        // Using a combined ID approach or storing separately
+        const timestamp = Date.now();
+        const reservationId = `${user.uid}_payment_${timestamp}`;
+
         const reservationData = {
-          id: reservationId,
           userId: user.uid,
           userName: user.displayName || 'Utilisateur',
           items,

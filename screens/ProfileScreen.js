@@ -28,12 +28,14 @@ import {
   getDocs,
   writeBatch,
 } from "firebase/firestore";
+import { useTheme } from "../context/ThemeContext";
 
 const CLOUD_NAME = "dkacir131";
 const UPLOAD_PRESET = "img-img";
 
 export default function ProfileScreen() {
   const user = auth.currentUser;
+  const { colors } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -106,7 +108,7 @@ export default function ProfileScreen() {
       }
 
       const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images, // WARNING OK, mais compatible
+        mediaTypes: ["images"],
         quality: 0.85,
         allowsEditing: true,
         aspect: [1, 1],
@@ -222,17 +224,16 @@ export default function ProfileScreen() {
   };
 
   const Background = ({ children }) => (
-    <ImageBackground source={require("../assets/auth-bg.jpg")} style={styles.bg} resizeMode="cover">
-      <View style={styles.overlay} />
+    <View style={[styles.bg, { backgroundColor: colors.background }]}>
       {children}
-    </ImageBackground>
+    </View>
   );
 
   if (loading) {
     return (
       <Background>
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color={colors.text} />
         </View>
       </Background>
     );
@@ -242,8 +243,8 @@ export default function ProfileScreen() {
     return (
       <Background>
         <View style={styles.center}>
-          <Text style={styles.title}>Vous êtes déconnecté.</Text>
-          <Text style={styles.sub}>Retour à Connexion automatique.</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Vous êtes déconnecté.</Text>
+          <Text style={[styles.sub, { color: colors.textSecondary }]}>Retour à Connexion automatique.</Text>
         </View>
       </Background>
     );
@@ -252,16 +253,16 @@ export default function ProfileScreen() {
   return (
     <Background>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.container}>
-        <Text style={styles.header}>Profil</Text>
+        <Text style={[styles.header, { color: colors.text }]}>Profil</Text>
 
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.photoBox}>
             <Image
               source={{ uri: form.photoURL || "https://picsum.photos/200?random=10" }}
               style={styles.avatar}
             />
             <TouchableOpacity
-              style={[styles.photoBtn, uploading && styles.disabled]}
+              style={[styles.photoBtn, uploading && styles.disabled, { backgroundColor: colors.primary }]}
               onPress={pickAndUploadPhoto}
               disabled={uploading}
             >
@@ -269,30 +270,51 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.label}>Nom</Text>
+          <Text style={[styles.label, { color: colors.text }]}>Nom</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: colors.text,
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
             value={form.name}
             onChangeText={(t) => setForm((f) => ({ ...f, name: t }))}
             placeholder="Votre nom"
-            placeholderTextColor="rgba(255,255,255,0.65)"
+            placeholderTextColor={colors.textSecondary}
           />
 
-          <Text style={styles.label}>Email</Text>
-          <TextInput style={[styles.input, { opacity: 0.85 }]} value={form.email} editable={false} />
-
-          <Text style={styles.label}>Téléphone</Text>
+          <Text style={[styles.label, { color: colors.text }]}>Email</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              { opacity: 0.85, color: colors.text, backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+            value={form.email}
+            editable={false}
+          />
+
+          <Text style={[styles.label, { color: colors.text }]}>Téléphone</Text>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                color: colors.text,
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
             value={form.phone}
             onChangeText={(t) => setForm((f) => ({ ...f, phone: t }))}
             placeholder="+213..."
-            placeholderTextColor="rgba(255,255,255,0.65)"
+            placeholderTextColor={colors.textSecondary}
             keyboardType="phone-pad"
           />
 
           <TouchableOpacity
-            style={[styles.saveBtn, (saving || deleting || uploading) && styles.disabled]}
+            style={[styles.saveBtn, (saving || deleting || uploading) && styles.disabled, { backgroundColor: colors.primary }]}
             onPress={saveProfile}
             disabled={saving || deleting || uploading}
           >
@@ -300,7 +322,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.logoutBtn, (saving || deleting || uploading) && styles.disabled]}
+            style={[styles.logoutBtn, (saving || deleting || uploading) && styles.disabled, { backgroundColor: colors.textSecondary }]}
             onPress={logout}
             disabled={saving || deleting || uploading}
           >
@@ -308,14 +330,14 @@ export default function ProfileScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.deleteBtn, (saving || deleting || uploading) && styles.disabled]}
+            style={[styles.deleteBtn, (saving || deleting || uploading) && styles.disabled, { backgroundColor: colors.danger }]}
             onPress={deleteAccountAll}
             disabled={saving || deleting || uploading}
           >
             <Text style={styles.deleteText}>{deleting ? "Suppression..." : "Supprimer le compte"}</Text>
           </TouchableOpacity>
 
-          <Text style={styles.footer}>UID: {user.uid}</Text>
+          <Text style={[styles.footer, { color: colors.textSecondary }]}>UID: {user.uid}</Text>
         </View>
       </ScrollView>
     </Background>

@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { AuthProvider } from "./context/AuthContext";
 import { BookingProvider } from "./context/BookingContext";
 import { FavoritesProvider } from "./context/FavoritesContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import { useAuth } from "./context/AuthContext";
 
 import DrawerNavigator from "./navigation/DrawerNavigator";
@@ -52,12 +53,14 @@ function AppNavigator() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BookingProvider>
-        <FavoritesProvider>
-          <AppNavigator />
-        </FavoritesProvider>
-      </BookingProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <BookingProvider>
+          <FavoritesProvider>
+            <AppNavigator />
+          </FavoritesProvider>
+        </BookingProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
